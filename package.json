@@ -22,7 +22,9 @@
     "README.md",
     "assets/kunkun.webp",
     "assets/anim",
-    "scripts"
+    "scripts",
+    "assets/icon-180.png",
+    "LICENSE"
   ],
   "keywords": [
     "dsh",
