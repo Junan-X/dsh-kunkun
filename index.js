@@ -32,7 +32,34 @@ function notFound() {
   });
 }
 
-function serve(request) {
+/**
+ * 宿主准入：复用 DSH 自己的 Host/Origin 校验与浏览器登录凭证校验。
+ *
+ * 这条路由只伺服皮肤素材，但它是开在 127.0.0.1 上的普通 HTTP 路由——
+ * 不加这道检查，浏览器里任何一个网页都能把素材取走。返回 undefined 放行；
+ * 服务不存在（非常规部署）时也放行，避免把皮肤本身弄坏。
+ */
+function rejectUnadmitted(connection, request) {
+  if (!connection || typeof connection.requestRejection !== "function") return undefined;
+  try {
+    return connection.requestRejection({ headers: request.headers });
+  } catch {
+    return undefined;
+  }
+}
+
+function rejectionResponse(status) {
+  return new Response("Unauthorized", {
+    status,
+    headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+  });
+}
+
+function serve(request, connection) {
+  // 先过宿主准入：不是本机合法浏览器 → 401/403，路径都不必解析。
+  const rejection = rejectUnadmitted(connection, request);
+  if (rejection !== undefined) return rejectionResponse(rejection);
+
   let pathname = "";
   try {
     pathname = new URL(request.url).pathname;
@@ -75,7 +102,7 @@ function serve(request) {
   });
 }
 
-export const inject = ["webServer"];
+export const inject = ["webServer", "connection"];
 
 export function apply(ctx) {
   ctx.effect(() => {
@@ -84,7 +111,7 @@ export function apply(ctx) {
       dispose = ctx.webServer.register({
         kind: "prefix",
         path: ASSET_PREFIX,
-        resource: async (request) => serve(request),
+        resource: async (request) => serve(request, ctx.get("connection")),
       });
     } catch (err) {
       console.error("[dsh-kunkun] 素材路由注册失败:", err);

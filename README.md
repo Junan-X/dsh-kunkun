@@ -91,7 +91,7 @@ node scripts/make-anim.mjs 你的动图.gif --id kunkun2 --zh 坤坤二号 --en 
 ## 说明
 
 - 立绘纯装饰、不拦截鼠标点击（`pointer-events: none`）
-- 内置素材由插件 Host 半边注册一条 prefix 静态路由伺服整个 `assets/` 目录（`/plugins/dsh-kunkun/assets/*`），新增动图只放文件即可；上传的图片只存在浏览器 IndexedDB，不联网
+- 内置素材由插件 Host 半边注册一条 prefix 静态路由伺服整个 `assets/` 目录（`/plugins/dsh-kunkun/assets/*`），新增动图只放文件即可。这条路由接了宿主准入检查（`connection.requestRejection`），只有本机已登录的 DSH 页面能取素材，浏览器里其他网页取不到；上传的图片只存在浏览器 IndexedDB，不联网
 - 全屏背景模式会临时把会话根容器的底色改为透明以便透出背景层，关闭该模式后自动还原
 - 在插件页停用该 bundle 即可移除立绘，不影响其他界面
 
