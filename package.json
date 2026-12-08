@@ -1,6 +1,6 @@
 {
   "name": "dsh-kunkun",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "Kunkun skin for DeepSeek Harness: a full-background mascot over the shell. / 坤坤皮肤：在界面背景铺满坤坤立绘的 DSH 外观插件。",
   "license": "MIT",
   "type": "module",

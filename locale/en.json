@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Kunkun skin",
-    "description": "Shows the Kunkun mascot at the bottom-right corner; switch between the still image, any animation listed in the manifest, or your own uploaded picture. Also adds a slider next to the model picker that sets reasoning effort and the animation speed at once.",
+    "description": "Shows the Kunkun mascot across the interface (a full background by default, or the bottom-right corner); switch between the still image and the animations. Also adds a slider next to the model picker that sets reasoning effort and the animation speed at once.",
     "detail": "docs/DETAIL.md"
   }
 }
