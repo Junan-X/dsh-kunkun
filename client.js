@@ -28,7 +28,7 @@ window.__ModuleLoader__.load({
     const zh = {
       nav: "坤坤皮肤",
       title: "坤坤皮肤",
-      description: "在界面右下角显示坤坤立绘，可切换静态图或动图，也支持上传自己的图片。",
+      description: "在界面铺满坤坤立绘（默认全屏背景），可在静态图与动图之间切换。",
       enable: "显示坤坤立绘",
       enableHint: "关闭后右下角不再显示立绘；设置入口仍可打开。",
       variant: "立绘样式",
@@ -52,7 +52,7 @@ window.__ModuleLoader__.load({
     const en = {
       nav: "Kunkun skin",
       title: "Kunkun skin",
-      description: "Show the Kunkun mascot at the bottom-right corner, switch between the still image and the animation, or upload your own picture.",
+      description: "Show the Kunkun mascot across the interface (a full background by default), switchable between the still image and the animation.",
       enable: "Show the Kunkun mascot",
       enableHint: "Turn off to hide the mascot; the settings entry stays available.",
       variant: "Mascot image",
