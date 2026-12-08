@@ -23,12 +23,7 @@ window.__ModuleLoader__.load({
     };
 
     const NS = "settings.dsh-kunkun";
-    const SETTINGS_KEY = "dsh-kunkun/settings/v1";
-    const DB_NAME = "dsh-kunkun";
-    const DB_STORE = "media";
-    const DB_KEY = "custom-image";
-    const MAX_CUSTOM_BYTES = 5 * 1024 * 1024;
-    const ACCEPT = /^image\/(gif|webp|png|jpe?g)$/;
+    const SETTINGS_KEY = "dsh-kunkun/settings/v2"; // v2：移除自定义图片后重置一次，老键不再读取
 
     const zh = {
       nav: "坤坤皮肤",
@@ -37,18 +32,8 @@ window.__ModuleLoader__.load({
       enable: "显示坤坤立绘",
       enableHint: "关闭后右下角不再显示立绘；设置入口仍可打开。",
       variant: "立绘样式",
-      variantHint: "选择右下角显示的图片，立即生效。",
+      variantHint: "选择显示的立绘，立即生效。",
       static: "静态坤坤",
-      gif: "篮球动图",
-      custom: "自定义图片",
-      customEmpty: "尚未上传",
-      upload: "选择图片…",
-      remove: "移除",
-      busy: "正在读取图片…",
-      saved: "已保存",
-      errorType: "只支持 GIF、WebP、PNG 或 JPEG 图片。",
-      errorSize: "图片太大，请选择 5 MB 以内的文件。",
-      errorGeneric: "无法读取这张图片，请换一张再试。",
       "slider.title": "推理等级",
       "slider.speedOnly": "动图速度",
       placement: "动图位置",
@@ -61,7 +46,6 @@ window.__ModuleLoader__.load({
       speedRangeFast: "最快",
       speedRangeNow: "当前",
       speedRangeInvalid: "范围不合法：需在 10%–1000% 之间，且最慢小于最快。",
-      speedRangeDone: "速度范围已更新",
       speedRangeDefault: "恢复默认",
       "diag.title": "滑块诊断（反馈给作者）",
     };
@@ -72,18 +56,8 @@ window.__ModuleLoader__.load({
       enable: "Show the Kunkun mascot",
       enableHint: "Turn off to hide the mascot; the settings entry stays available.",
       variant: "Mascot image",
-      variantHint: "Choose what the bottom-right corner shows; applies immediately.",
+      variantHint: "Choose the artwork the skin shows; applies immediately.",
       static: "Kunkun still",
-      gif: "Basketball animation",
-      custom: "Custom image",
-      customEmpty: "Not uploaded yet",
-      upload: "Choose image…",
-      remove: "Remove",
-      busy: "Reading image…",
-      saved: "Saved",
-      errorType: "Only GIF, WebP, PNG or JPEG images are supported.",
-      errorSize: "Image is too large; pick a file under 5 MB.",
-      errorGeneric: "Could not read this image, please try another one.",
       "slider.title": "Reasoning effort",
       "slider.speedOnly": "Animation speed",
       placement: "Mascot placement",
@@ -96,7 +70,6 @@ window.__ModuleLoader__.load({
       speedRangeFast: "Fastest",
       speedRangeNow: "Now",
       speedRangeInvalid: "Invalid range: keep it within 10%–1000% with the slow end below the fast end.",
-      speedRangeDone: "Speed range updated",
       speedRangeDefault: "Defaults",
       "diag.title": "Slider diagnostics (for the author)",
     };
@@ -137,7 +110,7 @@ window.__ModuleLoader__.load({
     const defaults = {
       enabled: true,
       variant: "anim:" + FALLBACK_ANIMATION.id,
-      placement: "corner",
+      placement: "stage",
       speedMin: SPEED_DEFAULTS.min,
       speedMax: SPEED_DEFAULTS.max,
     };
@@ -148,8 +121,9 @@ window.__ModuleLoader__.load({
       const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null");
       if (saved && typeof saved === "object") state = { ...defaults, ...saved };
     } catch {}
-    if (state.variant === "gif") state.variant = defaults.variant; // 旧版本只有 static/gif/custom
-    if (!(isAnimationVariant(state.variant) || state.variant === "static" || state.variant === "custom")) {
+    // 旧版本存过 "gif" 或 "custom"；自定义图片功能已移除，统一回落到默认动图。
+    if (state.variant === "gif" || state.variant === "custom") state.variant = defaults.variant;
+    if (!(isAnimationVariant(state.variant) || state.variant === "static")) {
       state.variant = defaults.variant;
     }
     if (!PLACEMENTS.includes(state.placement)) state.placement = defaults.placement;
@@ -357,67 +331,6 @@ window.__ModuleLoader__.load({
       return index;
     }
 
-    /* ---------------- custom image (IndexedDB) ---------------- */
-    function openDb() {
-      return new Promise((resolve, reject) => {
-        const req = indexedDB.open(DB_NAME, 1);
-        req.onupgradeneeded = () => {
-          if (!req.result.objectStoreNames.contains(DB_STORE)) req.result.createObjectStore(DB_STORE);
-        };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-      });
-    }
-    async function mediaTx(mode, run) {
-      const db = await openDb();
-      try {
-        return await new Promise((resolve, reject) => {
-          const tx = db.transaction(DB_STORE, mode);
-          const req = run(tx.objectStore(DB_STORE));
-          tx.oncomplete = () => resolve(req ? req.result : undefined);
-          tx.onerror = () => reject(tx.error);
-          tx.onabort = () => reject(tx.error);
-        });
-      } finally {
-        db.close();
-      }
-    }
-
-    let customUrl = null;
-    let mediaLoaded = false;
-    const mediaListeners = new Set();
-    function notifyMedia() { for (const fn of mediaListeners) fn(); }
-    async function ensureMedia() {
-      if (mediaLoaded) return;
-      mediaLoaded = true;
-      try {
-        const blob = await mediaTx("readonly", (store) => store.get(DB_KEY));
-        if (blob instanceof Blob) customUrl = URL.createObjectURL(blob);
-      } catch {}
-      notifyMedia();
-    }
-    async function saveCustomImage(blob) {
-      await mediaTx("readwrite", (store) => store.put(blob, DB_KEY));
-      if (customUrl) URL.revokeObjectURL(customUrl);
-      customUrl = URL.createObjectURL(blob);
-      notifyMedia();
-    }
-    async function clearCustomImage() {
-      await mediaTx("readwrite", (store) => store.delete(DB_KEY));
-      if (customUrl) URL.revokeObjectURL(customUrl);
-      customUrl = null;
-      notifyMedia();
-    }
-    function useCustomImage() {
-      const [, bump] = React.useReducer((x) => x + 1, 0);
-      React.useEffect(() => {
-        mediaListeners.add(bump);
-        ensureMedia();
-        return () => mediaListeners.delete(bump);
-      }, []);
-      return customUrl;
-    }
-
     /* ---------------- overlay mascot ---------------- */
     /* 全屏背景层：参照 dsh-liang-skin 的做法插入主对话列内部（而不是 body），
        既能让列的不透明底色之上显示图片，也不会把 body 的直接子节点变成
@@ -433,9 +346,9 @@ window.__ModuleLoader__.load({
       return null;
     }
 
-    function useStageLayer(active, speed, anim, customUrl) {
-      const config = React.useRef({ speed, anim, customUrl });
-      config.current = { speed, anim, customUrl };
+    function useStageLayer(active, speed, anim) {
+      const config = React.useRef({ speed, anim });
+      config.current = { speed, anim };
       const dom = React.useRef(null);
 
       const paint = () => {
@@ -444,7 +357,7 @@ window.__ModuleLoader__.load({
         const conf = config.current;
         const anim = conf.anim;
         const strip = anim !== null && anim.frames > 1;
-        const image = anim ? animationSrc(anim) : conf.customUrl || STATIC_SRC;
+        const image = anim ? animationSrc(anim) : STATIC_SRC;
         const fit = current.fit;
         fit.dataset.strip = strip ? "true" : "false";
         fit.style.backgroundImage = 'url("' + image + '")';
@@ -582,17 +495,16 @@ window.__ModuleLoader__.load({
 
       React.useEffect(() => {
         if (active) paint();
-      }, [active, anim && anim.id, customUrl, speed]);
+      }, [active, anim && anim.id, speed]);
     }
 
     function Mascot() {
       const [s] = useSettings();
       const animations = useAnimations();
-      const customUrlNow = useCustomImage();
       const speed = useSpeed();
       const anim = variantAnimation(s.variant, animations);
       const stage = s.enabled && s.placement === "stage";
-      useStageLayer(stage, speed, anim, customUrlNow);
+      useStageLayer(stage, speed, anim);
       if (!s.enabled) return null;
       if (stage) return null; // 背景模式下不再显示右下角立绘
       const wrapper = {
@@ -627,12 +539,11 @@ window.__ModuleLoader__.load({
               })
         );
       }
-      const src = s.variant === "custom" ? (customUrlNow || STATIC_SRC) : STATIC_SRC;
       return h(
         "div",
         wrapper,
         h("img", {
-          src,
+          src: STATIC_SRC,
           alt: "",
           draggable: false,
           style: {
@@ -664,7 +575,6 @@ window.__ModuleLoader__.load({
       .dsk-choice:disabled{opacity:.45;cursor:not-allowed}
       .dsk-thumb{width:64px;height:64px;object-fit:contain;border-radius:6px;background:var(--dsw-alias-bg-layer-2)}
       .dsk-choice span{font-size:12px}
-      .dsk-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
       .dsk-button{border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-size:12px;padding:6px 12px;cursor:pointer}
       .dsk-button:hover:not(:disabled){background:var(--dsw-alias-bg-layer-1)}
       .dsk-button:disabled{opacity:.5;cursor:default}
@@ -726,10 +636,6 @@ window.__ModuleLoader__.load({
     function SettingsPanel() {
       const [s, set] = useSettings();
       const animations = useAnimations();
-      const customUrlNow = useCustomImage();
-      const fileRef = React.useRef(null);
-      const [busy, setBusy] = React.useState(false);
-      const [message, setMessage] = React.useState("");
       const speedNow = useSpeed();
       const [rangeDraft, setRangeDraft] = React.useState({
         min: String(Math.round(s.speedMin * 100)),
@@ -762,13 +668,11 @@ window.__ModuleLoader__.load({
         }
         setRangeError("");
         set({ speedMin: lo / 100, speedMax: hi / 100 });
-        setMessage(translate("speedRangeDone"));
       }
 
       function resetRange() {
         setRangeError("");
         set({ speedMin: SPEED_DEFAULTS.min, speedMax: SPEED_DEFAULTS.max });
-        setMessage(translate("speedRangeDone"));
       }
 
       const blurOnEnter = (event) => {
@@ -777,41 +681,7 @@ window.__ModuleLoader__.load({
         event.currentTarget.blur();
       };
 
-      async function onPick(event) {
-        const file = event.target.files && event.target.files[0];
-        event.target.value = "";
-        if (!file) return;
-        if (!ACCEPT.test(file.type)) { setMessage(translate("errorType")); return; }
-        if (file.size > MAX_CUSTOM_BYTES) { setMessage(translate("errorSize")); return; }
-        setBusy(true);
-        setMessage("");
-        try {
-          await saveCustomImage(file);
-          set({ variant: "custom" });
-          setMessage(translate("saved"));
-        } catch {
-          setMessage(translate("errorGeneric"));
-        } finally {
-          setBusy(false);
-        }
-      }
-
-      async function onRemove() {
-        setBusy(true);
-        setMessage("");
-        try {
-          await clearCustomImage();
-          if (s.variant === "custom") set({ variant: "static" });
-          setMessage(translate("saved"));
-        } catch {
-          setMessage(translate("errorGeneric"));
-        } finally {
-          setBusy(false);
-        }
-      }
-
       function choice(value, label, thumb) {
-        const disabled = value === "custom" && !customUrlNow;
         // 失效的 anim:id（清单里删掉了）也会落到第一个动图上，选中态跟随实际显示的那张
         const active = isAnimationVariant(value)
           ? isAnimationVariant(s.variant) && findAnimation(animations, s.variant.slice(5)).id === value.slice(5)
@@ -823,12 +693,10 @@ window.__ModuleLoader__.load({
             type: "button",
             className: "dsk-choice",
             "aria-pressed": active,
-            disabled,
-            title: disabled ? translate("customEmpty") : undefined,
             onClick: () => set({ variant: value }),
           },
           thumb,
-          h("span", null, disabled ? translate("customEmpty") : label)
+          h("span", null, label)
         );
       }
 
@@ -876,11 +744,6 @@ window.__ModuleLoader__.load({
                     })
                   : h("img", { className: "dsk-thumb", src: animationSrc(item), alt: "" })
               )
-            ),
-            choice(
-              "custom",
-              translate("custom"),
-              h("img", { className: "dsk-thumb", src: customUrlNow || STATIC_SRC, alt: "" })
             )
           )
         ),
@@ -964,43 +827,6 @@ window.__ModuleLoader__.load({
             )
           ),
           rangeError && h("div", { className: "dsk-message", "data-tone": "error" }, rangeError)
-        ),
-
-        h(
-          "div",
-          { className: "dsk-actions" },
-          h("input", {
-            ref: fileRef,
-            type: "file",
-            accept: "image/gif,image/webp,image/png,image/jpeg",
-            style: { display: "none" },
-            onChange: onPick,
-          }),
-          h(
-            "button",
-            {
-              type: "button",
-              className: "dsk-button",
-              disabled: busy,
-              onClick: () => fileRef.current && fileRef.current.click(),
-            },
-            translate("upload")
-          ),
-          customUrlNow &&
-            h(
-              "button",
-              { type: "button", className: "dsk-button", disabled: busy, onClick: onRemove },
-              translate("remove")
-            ),
-          h(
-            "span",
-            {
-              className: "dsk-message",
-              "data-tone": message.startsWith("只支持") || message.startsWith("Only") || message.startsWith("图片太大") || message.startsWith("Image is") || message.startsWith("无法读取") || message.startsWith("Could not") ? "error" : "info",
-              "aria-live": "polite",
-            },
-            busy ? translate("busy") : message
-          )
         ),
 
         h(
